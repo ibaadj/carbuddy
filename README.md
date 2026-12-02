@@ -16,7 +16,7 @@ A motion-reactive dashboard face for an old phone. Open https://ibaadj.github.io
 - `js/motion.js` — motion engine: calibrates to the car (saved on the phone and reused), smooths,
   detects accelerate / brake / turn / bump, and re-calibrates by itself if the phone is moved.
 - `js/dog.js`, `js/dog-paths.js` — the dog, traced from Ibaad's own drawing (`art/`).
-- `js/buddies.js` — all the buddies (dog, ghost, Santa, sasquatch, dumpling, radish, jellyfish), shared eyes/mouths, the Santa hat.
+- `js/buddies.js` — all the buddies (dog, ghost, Santa, sasquatch, dumpling, radish, jellyfish, mushroom sprite), shared eyes/mouths, the Santa hat.
 - `js/ascii.js` — live colored-ASCII renderer and the speed-bump crumble.
 - `js/water.js` — the jellyfish's tank: water that sloshes with turns, surges on braking and splashes on bumps.
 - `js/sky.js` — weather, Christmas lights, floating notes and hearts (all drawn as text characters).
@@ -40,6 +40,8 @@ A motion-reactive dashboard face for an old phone. Open https://ibaadj.github.io
 - Weather (⋯ menu): auto uses the phone's location (rounded to ~1 km) and the free Open-Meteo service to show
   sun, clear night, wind, rain, storm or snow. Or pick one by hand.
 - Santa hat and a string of lights from Nov 25 through December (or force on/off in the menu).
+- Bumps (⋯ menu): normal / less / much less / off / more. Bumps are detected as about a second of hard shaking
+  well above the usual vibration, so a rattly phone mount doesn't set them off.
 - Buzz: vibration on taps, boops, scratches and crashes (Android only).
 
 No third-party code or libraries. Voice commands use Chrome's built-in speech recognition (needs internet). Character art © Ibaad Jiwani.

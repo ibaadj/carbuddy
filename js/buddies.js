@@ -339,7 +339,7 @@
   // ---------------------------------------------------------------- Jellyfish (lives in the water tank)
   const JELLY = "#E88BC4", JELLY_RIM = "#C766A8", JELLY_SPOT = "#F2B6DA", TENT = "#B48CF0", TENT2 = "#8FA8F5";
   const jellyfish = {
-    id: "jellyfish", name: "Jellyfish", label: "a jellyfish underwater", water: true, fit: 0.9,
+    id: "jellyfish", name: "Jellyfish", label: "a jellyfish underwater", water: true, fit: 0.9, glow: ["#ff9ad5", "#b48cf0"],
     eyes: [{ x: 495, y: 400, r: 86 }, { x: 805, y: 400, r: 86 }],
     nose: { x: 650, y: 470, r: 125 }, mouth: { x: 650, y: 545 },
     hat: { x: 650, y: 92, w: 540, rot: -5 },
@@ -383,7 +383,82 @@
     },
   };
 
-  const list = [dog, ghost, santa, sasquatch, dumpling, radish, jellyfish];
+  // ---------------------------------------------------------------- Mushroom sprite (sleepy, mossy, sheds spores)
+  const CAP = "#7B5CC9", CAP_DARK = "#5E44A6", CAP_RIM = "#4B3690", SPECK = "#FFF4D6", SPECK2 = "#9EF2DC";
+  const STEM = "#EEDCC0", STEM_SHADE = "#D8C09A", GILL = "#C9AE86", MOSS = "#6CC25A", MOSS_DARK = "#3F9A49";
+  const SPECKS = [[420, 210, 46], [610, 120, 34], [820, 190, 52], [990, 340, 38], [300, 390, 34], [690, 300, 28], [520, 420, 24], [880, 430, 26], [1080, 460, 20], [220, 480, 18]];
+  const mushroom = {
+    id: "mushroom", name: "Mushroom", label: "a sleepy mushroom sprite", spores: true, fit: 0.9, glow: ["#9ef2dc", "#b9a3ff"],
+    eyes: [{ x: 540, y: 760, r: 72 }, { x: 760, y: 760, r: 72 }],
+    nose: { x: 650, y: 820, r: 120 }, mouth: { x: 650, y: 880 },
+    hat: { x: 655, y: 92, w: 560, rot: -7 },
+    palette: { colors: [[CAP, "#9C7BFF"], [CAP_DARK, "#7D5FE0"], [CAP_RIM, "#6A50C8"], [STEM, "#FFEBC8"], [STEM_SHADE, "#EBCB98"], [GILL, "#D9B98A"],
+                        [MOSS, "#7CE06A"], [MOSS_DARK, "#4CBF58"], [SPECK2, "#A8FFE9"], [BLUSH, "#FF9DB8"], ["#E86F7E", "#FF8C9A"]], white: "#FFF6DA", ink: "#6A50C8" },
+    say: { word: "POOF!", sound: "spore" },
+    draw(ctx, pose) {
+      const t = pose.t || 0, L = pose.earL || 0, R = pose.earR || 0;
+      const tilt = rad((R - L) * 0.32), bob = (L + R) * 0.9;           // the cap wobbles on the car's motion
+      const breathe = Math.sin(t * 1.3);                                 // slow sleepy breathing
+      // ground shadow
+      oval(ctx, CX, 1168, 330, 34, "#1E1A2A");
+      // little arms (swing like ears)
+      [[-1, L], [1, R]].forEach(([d, sw]) => {
+        ctx.save(); ctx.translate(CX + d * 285, 900); ctx.rotate(rad(d * (30 - sw * 0.9)));
+        oval(ctx, d * 46, 30, 52, 84, STEM_SHADE, rad(d * -20)); ctx.restore();
+      });
+      // stem / body: a soft squat barrel, a touch wider at the base
+      ctx.save(); ctx.translate(CX, 1150); ctx.scale(1 + breathe * 0.012, 1 - breathe * 0.012); ctx.translate(-CX, -1150);
+      ctx.beginPath(); ctx.moveTo(400, 540);
+      ctx.bezierCurveTo(360, 760, 330, 1020, 380, 1120); ctx.quadraticCurveTo(650, 1185, 920, 1120);
+      ctx.bezierCurveTo(970, 1020, 940, 760, 900, 540); ctx.closePath();
+      ctx.fillStyle = STEM; ctx.fill();
+      ctx.save(); ctx.clip();
+      oval(ctx, 940, 900, 150, 420, STEM_SHADE);                         // shade on one side
+      oval(ctx, 650, 1150, 360, 70, STEM_SHADE);
+      oval(ctx, 440, 700, 34, 120, "#FFF6E4", rad(10));                  // shine
+      ctx.restore();
+      oval(ctx, 440, 850, 58, 34, BLUSH); oval(ctx, 860, 850, 58, 34, BLUSH);
+      eyes(ctx, this, pose, STEM);
+      // sleepy lids: when his eyes are just "open", they're half-lidded
+      if (!pose.eyes || pose.eyes === "open") this.eyes.forEach((e) => {
+        ctx.fillStyle = STEM; ctx.beginPath(); ctx.ellipse(e.x, e.y - e.r * 0.55, e.r * 1.15, e.r * 0.72, 0, Math.PI, 0); ctx.lineTo(e.x + e.r * 1.15, e.y - e.r * 0.55); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(e.x - e.r * 0.95, e.y - e.r * 0.5); ctx.quadraticCurveTo(e.x, e.y - e.r * 0.62, e.x + e.r * 0.95, e.y - e.r * 0.5); stroke(ctx, INK, e.r * 0.2);
+      });
+      mouth(ctx, this.mouth, pose, 120);
+      ctx.restore();
+      // the cap, pivoting where it sits on the stem
+      ctx.save(); ctx.translate(CX, 540 - bob * 0.4); ctx.rotate(tilt); ctx.scale(1 + bob * 0.0016, 1 - bob * 0.0016); ctx.translate(-CX, -540);
+      // gills peeking under the rim
+      ctx.beginPath(); ctx.moveTo(150, 520); ctx.quadraticCurveTo(650, 650, 1150, 520); ctx.quadraticCurveTo(650, 580, 150, 520); ctx.fillStyle = GILL; ctx.fill();
+      for (let i = -5; i <= 5; i++) { ctx.beginPath(); ctx.moveTo(650 + i * 40, 560); ctx.lineTo(650 + i * 92, 585 - Math.abs(i) * 9); stroke(ctx, STEM_SHADE, 10); }
+      // dome
+      ctx.beginPath(); ctx.moveTo(110, 520);
+      ctx.bezierCurveTo(90, 220, 330, 30, 650, 30); ctx.bezierCurveTo(970, 30, 1210, 220, 1190, 520);
+      const n = 7, w = 1080 / n;                                        // soft scalloped rim
+      for (let i = 0; i < n; i++) { const x1 = 1190 - i * w; ctx.quadraticCurveTo(x1 - w / 2, 575, x1 - w, 520); }
+      ctx.closePath(); ctx.fillStyle = CAP; ctx.fill();
+      ctx.save(); ctx.clip();
+      oval(ctx, 650, 560, 640, 120, CAP_RIM);                             // darker rim band
+      oval(ctx, 980, 380, 220, 200, CAP_DARK);                            // shade on one side
+      oval(ctx, 330, 200, 60, 140, "#A88BFF", rad(40));                  // shine
+      SPECKS.forEach(([x, y, r], i) => {                                  // speckles that twinkle
+        const tw = 0.85 + 0.15 * Math.sin(t * 1.7 + i * 1.9);
+        circle(ctx, x, y, r * tw, i % 3 === 1 ? SPECK2 : SPECK);
+      });
+      ctx.restore();
+      // moss tuft and a little sprout on top
+      [[520, 70, 80, 46], [640, 44, 110, 56], [770, 72, 86, 44], [700, 92, 70, 34]].forEach(([x, y, rx, ry], i) => oval(ctx, x, y, rx, ry, i % 2 ? MOSS_DARK : MOSS));
+      [[590, 40], [700, 30], [760, 58], [540, 66]].forEach(([x, y]) => circle(ctx, x, y, 14, "#B7F09A"));
+      const sway = Math.sin(t * 1.6) * 8 + (R - L) * 0.4;
+      ctx.save(); ctx.translate(640, 20); ctx.rotate(rad(sway));
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-8, -60, 6, -110); stroke(ctx, MOSS_DARK, 16);
+      oval(ctx, -44, -112, 46, 22, MOSS, rad(-25)); oval(ctx, 50, -122, 46, 22, MOSS, rad(25));
+      ctx.restore();
+      ctx.restore();
+    },
+  };
+
+  const list = [dog, ghost, santa, sasquatch, dumpling, radish, jellyfish, mushroom];
   list.forEach((b) => { b.palette = { colors: b.palette.colors.concat(HAT_COLORS), white: b.palette.white, ink: b.palette.ink }; });
 
   function hatOn(b, pose) { return !!(pose && pose.hat && b.hat); }

@@ -21,7 +21,9 @@
 
   const TH = {
     accel: 0.9, accelStay: 0.4, brake: -1.0, brakeStay: -0.5, yaw: 8, yawStay: 4,
-    headDeg: 10, headWin: 1.5, bumpV: 4.0, bumpH: 4.5, bumpMs: 800,
+    headDeg: 10, headWin: 1.5, bumpMs: 800,
+    // speed bumps (see detectBump): shaking energy floor (m/s²), × usual shaking, how long, averaging window, rest after
+    bumpFloor: 3.0, bumpOver: 3, bumpHold: 0.15, bumpWin: 0.25, bumpCool: 3000,
   };
   const ENTER_MS = 250, HOLD_MS = 600, TAU = 0.35, TAU_LEARN = 0.3, TAU_ACT = 2.0;
   const FWD_MIN = 0.8, FWD_SAMPLES = 30, TURN_MIN = 6, FLIP_EVIDENCE = 600;
@@ -55,6 +57,8 @@
     let turnEvidence = 0, dirChecked = false;
     let sm = { fwd: 0, lat: 0, yaw: 0 };
     let heading = 0, headHist = [], bumpUntil = 0, activity = 0, hSlow = 0;
+    // bump detector state: lightly smoothed signals, their usual vibration level, recent jolts
+    let aF = 0, aL = 0, aV = 0, shake2 = 0, usualShake = 0, shakeAbove = 0, lastBumpAt = -1e9, bumpSens = 1, shakeWarm = 0;
     let current = "cruising", candidate = "cruising", candidateSince = 0, eventSince = 0;
     let lastT = 0, simMode = false, wakeLock = null, listening = false, gotEvents = false;
     let fromSaved = false, mountCheck = { sum: [0, 0, 0], n: 0, start: 0, strikes: 0 };
@@ -97,18 +101,39 @@
       while (headHist.length && now - headHist[0][0] > TH.headWin * 1000) headHist.shift();
       activity += (1 - Math.exp(-dt / TAU_ACT)) * (hMag - activity);
 
-      // Bumps are sudden spikes: a vertical jolt, or horizontal force jumping well above its
-      // recent level (so a long hard corner with big sideways force is NOT a bump)
       hSlow += (1 - Math.exp(-dt / 0.3)) * (hMag - hSlow);
-      if (Math.abs(vert) > TH.bumpV || hMag - hSlow > TH.bumpH) bumpUntil = now + TH.bumpMs;
 
       if (fwdA != null) {
+        detectBump(now, dt, fwdA, latA, vert);
         sm.fwd += k * (fwdA - sm.fwd);
         sm.lat += k * (latA - sm.lat);
         updateEvent(now);
       }
       emit();
     }
+
+    // Speed bumps. A bump is a burst of shaking: about a second of strong jolting in every direction
+    // (front wheels, then back wheels). A loose phone mount rattles all the time, with the odd sharp
+    // knock. So instead of reacting to single spikes, this measures shaking energy over ~¼ s
+    // (each axis minus its own ⅓ s average, so steady braking or cornering doesn't count) and calls
+    // it a bump only when that stays well above the usual shaking of the last few seconds, AND above
+    // a fixed floor, for at least 0.15 s. After a bump, nothing new for 3 s.
+    // Tuned on drive #2: finds its one real speed bump and ignores the single knock 35 s later.
+    function detectBump(now, dt, fwdA, latA, vert) {
+      const k3 = 1 - Math.exp(-dt / 0.3);
+      aF += k3 * (fwdA - aF); aL += k3 * (latA - aL); aV += k3 * (vert - aV);
+      const e2 = (fwdA - aF) ** 2 + (latA - aL) ** 2 + (vert - aV) ** 2;
+      shake2 += (1 - Math.exp(-dt / TH.bumpWin)) * (e2 - shake2);
+      const shake = Math.sqrt(shake2);
+      if (shakeWarm < 3) { shakeWarm += dt; usualShake += (1 - Math.exp(-dt / 0.5)) * (shake - usualShake); return; }   // learn the usual shaking first
+      const bar = Math.max(TH.bumpFloor, TH.bumpOver * usualShake) * bumpSens;
+      // the usual level keeps learning (slower during a burst), so a mount that buzzes nonstop raises its own bar
+      usualShake += (1 - Math.exp(-dt / (shake < bar ? 4 : 10))) * (shake - usualShake);
+      shakeAbove = shake < bar ? 0 : shakeAbove + dt;
+      if (shakeAbove >= TH.bumpHold && now - lastBumpAt > TH.bumpCool) { lastBumpAt = now; bumpUntil = now + TH.bumpMs; }
+    }
+    // 1 = normal, bigger = needs harder bumps, smaller = more sensitive, Infinity = bumps off
+    function setBumpSensitivity(m) { bumpSens = m > 0 ? m : 1; }
 
     function classify(v, prev, now) {
       if (now < bumpUntil) return "BUMP";
@@ -253,9 +278,10 @@
     function resetSim() {
       sm = { fwd: 0, lat: 0, yaw: 0 }; current = candidate = "cruising"; headHist = [];
       bumpUntil = 0; activity = 0; hSlow = 0; lastT = 0; candidateSince = eventSince = 0; heading = 0;
+      aF = aL = aV = shake2 = usualShake = shakeAbove = shakeWarm = 0; lastBumpAt = -1e9;
     }
 
-    return { startSensors, calibrate, relearnForward, feed, resetSim, forgetCalibration, calibrationInfo,
+    return { startSensors, calibrate, relearnForward, feed, resetSim, forgetCalibration, calibrationInfo, setBumpSensitivity,
              hasWakeLock: () => !!wakeLock, isSim: () => simMode, TH };
   }
 
